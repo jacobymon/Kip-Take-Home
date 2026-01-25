@@ -1,4 +1,6 @@
-anthropic
-python-dotenv
-requests
-beautifulsoup4
+anthropic           
+python-dotenv       
+requests            
+beautifulsoup4      
+duckduckgo-search   
+pandas             
