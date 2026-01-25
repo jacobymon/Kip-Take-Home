@@ -1,0 +1,40 @@
+{
+  "financials": [
+    {
+      "date": "2025-09-30",
+      "period": "Q3",
+      "revenue": 102466000000.0,
+      "netIncome": 27466000000.0,
+      "operatingIncome": 32427000000.0,
+      "grossProfit": 48341000000.0,
+      "eps": 1.85
+    },
+    {
+      "date": "2025-06-30",
+      "period": "Q2",
+      "revenue": 94036000000.0,
+      "netIncome": 23434000000.0,
+      "operatingIncome": 28202000000.0,
+      "grossProfit": 43718000000.0,
+      "eps": 1.57
+    },
+    {
+      "date": "2025-03-31",
+      "period": "Q1",
+      "revenue": 95359000000.0,
+      "netIncome": 24780000000.0,
+      "operatingIncome": 29589000000.0,
+      "grossProfit": 44867000000.0,
+      "eps": 1.65
+    },
+    {
+      "date": "2024-12-31",
+      "period": "Q4",
+      "revenue": 124300000000.0,
+      "netIncome": 36330000000.0,
+      "operatingIncome": 42832000000.0,
+      "grossProfit": 58275000000.0,
+      "eps": 2.41
+    }
+  ]
+}

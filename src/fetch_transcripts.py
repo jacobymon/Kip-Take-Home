@@ -2,7 +2,8 @@
 """
 Transcript Fetcher - Robust Scraper for Motley Fool
 Updates:
-- Fixed Metadata Error: Uses 'known_ticker' fallback if title doesn't contain (TICKER).
+- TRIMMING ADDED: Removes "Takeaways" and metadata, keeping only the "Full Conference Call Transcript".
+- Fixed Metadata Error: Uses 'known_ticker' fallback.
 - Manual Fallback: asks for URL if DuckDuckGo blocks you.
 """
 
@@ -26,7 +27,6 @@ HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
 }
 
-# CHANGED: Added 'known_ticker' argument
 def extract_transcript_from_fool(url: str, known_ticker: str = None) -> Optional[dict]:
     """Fetches and extracts transcript text from a Motley Fool URL."""
     print(f"   ⬇️  Fetching: {url}")
@@ -52,7 +52,7 @@ def extract_transcript_from_fool(url: str, known_ticker: str = None) -> Optional
     # Try to find Q4 2025 in title
     q_match = re.search(r'Q([1-4])\s*(\d{4})', title)
 
-    # LOGIC UPDATE: Use regex if found, otherwise fallback to known_ticker
+    # Use regex if found, otherwise fallback to known_ticker
     extracted_ticker = ticker_match.group(1) if ticker_match else known_ticker
 
     if extracted_ticker and q_match:
@@ -76,13 +76,27 @@ def extract_transcript_from_fool(url: str, known_ticker: str = None) -> Optional
         print("   ❌ Could not find transcript body.")
         return None
 
-    # Clean text
+    # Clean HTML elements
     for element in content.find_all(['script', 'style', 'div.eras', 'div.interad']):
         element.decompose()
         
     text = content.get_text(separator='\n', strip=True)
     
-    # Remove Motley Fool Boilerplate
+    # --- NEW CLEANING LOGIC START ---
+    # Find the specific marker that separates the "Takeaways" from the "Transcript"
+    start_marker = "Full Conference Call Transcript"
+    
+    if start_marker in text:
+        # Split the text at the marker and take the second part
+        # We add the marker back so the text starts with "Full Conference Call Transcript"
+        parts = text.split(start_marker, 1)
+        text = start_marker + parts[1]
+        print("   ✂️  Successfully trimmed metadata/takeaways.")
+    else:
+        print("   ⚠️  'Full Conference Call Transcript' marker not found. Keeping full text.")
+    # --- NEW CLEANING LOGIC END ---
+
+    # Remove Motley Fool Boilerplate at the end
     text = re.sub(r'Image source:.*', '', text)
     text = re.sub(r'Copyright.*?The Motley Fool', '', text)
 
@@ -168,7 +182,6 @@ def main():
             continue
 
         for url in urls:
-            # CHANGED: Passing 'known_ticker=ticker' here
             data = extract_transcript_from_fool(url, known_ticker=ticker)
             if data:
                 save_transcript(data, base_output)

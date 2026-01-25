@@ -1,0 +1,26 @@
+[
+  {
+    "status": "VERIFIED",
+    "metric": "revenue",
+    "claimed": 102500000000.0,
+    "actual": 102466000000.0,
+    "diff_pct": 0.03,
+    "quote": "$102.5 billion in revenue, up 8% from a year ago and a September quarter record."
+  },
+  {
+    "status": "VERIFIED",
+    "metric": "eps",
+    "claimed": 1.85,
+    "actual": 1.85,
+    "diff_pct": 0.0,
+    "quote": "EPS came in at $1.85 setting a September quarter record."
+  },
+  {
+    "status": "MISLEADING",
+    "metric": "operating_income",
+    "claimed": 27500000000.0,
+    "actual": 32427000000.0,
+    "diff_pct": -15.19,
+    "quote": "Net income was $27.5 billion and diluted earnings per share was $1.85, up 13% year-over-year on an adjusted basis, excluding the onetime charge we recognized during the fourth quarter of 2024."
+  }
+]
