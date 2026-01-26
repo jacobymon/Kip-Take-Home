@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import re
+import time
 from typing import List, Dict, Any
 from dotenv import load_dotenv
 from anthropic import Anthropic
@@ -84,8 +85,9 @@ class KipAgent:
         sec_metrics_list = ", ".join(sorted(SEC_FINANCIAL_KEYS))
 
         prompt = f"""
-Extract 8-10 notable claims from this earnings call transcript.
-Include a MIX of quantitative claims (with numbers) AND qualitative claims (status assertions).
+Extract 4-5 HIGH-PRIORITY claims from this earnings call transcript.
+Focus on the MOST IMPORTANT quantitative claims (revenue, EPS, major metrics) and significant qualitative assertions.
+Prioritize claims that are verifiable over opinions.
 
 STRICT CLASSIFICATION RULES:
 
@@ -189,8 +191,210 @@ TRANSCRIPT:
 
         return processed
 
+    # --- PRE-FILTERING: Skip claims that don't need web search ---
+    def _is_opinion_or_forward_looking(self, claim):
+        """
+        Identify claims that are opinions or forward-looking statements.
+        These don't benefit from web search verification.
+        """
+        quote = claim.get('quote', '').lower()
+
+        # Forward-looking indicators
+        forward_looking = [
+            'we expect', 'we anticipate', 'we believe', 'we plan',
+            'going forward', 'in the future', 'we will', "we're going to",
+            'we are confident', 'we remain confident', 'we are excited',
+            'we look forward', 'our outlook', 'we project', 'we forecast'
+        ]
+
+        # Opinion indicators
+        opinion_phrases = [
+            'we are pleased', 'we are proud', 'we are thrilled',
+            'excited about', 'proud of', 'pleased with',
+            'strong momentum', 'well positioned', 'tremendous opportunity',
+            'i think', 'i believe', 'in my view'
+        ]
+
+        for phrase in forward_looking:
+            if phrase in quote:
+                return "FORWARD_LOOKING"
+
+        for phrase in opinion_phrases:
+            if phrase in quote:
+                return "OPINION"
+
+        return None
+
+    # --- PRE-FETCH: Get quarter context once ---
+    def _prefetch_quarter_context(self, quarter, year):
+        """
+        Fetch comprehensive context about a quarter's earnings once.
+        Reuse this context for all claim verifications in that quarter.
+        """
+        cache_key = f"{self.ticker}_{quarter}_{year}"
+        if hasattr(self, '_context_cache') and cache_key in self._context_cache:
+            return self._context_cache[cache_key]
+
+        if not hasattr(self, '_context_cache'):
+            self._context_cache = {}
+
+        print(f"   🔍 Pre-fetching context for {quarter} {year}...")
+
+        search_query = f"{self.ticker} {quarter} {year} earnings results revenue financial highlights"
+
+        try:
+            time.sleep(2)  # Rate limit
+            msg = self.anthropic.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=2000,
+                temperature=0,
+                system="You are a financial research assistant. Summarize key financial facts from search results.",
+                tools=[{"type": "web_search_20250305", "name": "web_search"}],
+                messages=[{"role": "user", "content": f"Search for and summarize key financial metrics and news from {self.ticker} {quarter} {year} earnings. Include revenue, EPS, segment performance, and notable highlights."}]
+            )
+
+            # Extract all text and search results
+            context = {"text": "", "sources": []}
+            for block in msg.content:
+                if block.type == "text":
+                    context["text"] += block.text
+                elif block.type == "web_search_tool_result":
+                    for result in block.content:
+                        if hasattr(result, 'url') and result.url:
+                            context["sources"].append(result.url)
+
+            self._context_cache[cache_key] = context
+            print(f"   ✅ Context cached ({len(context['sources'])} sources)")
+            return context
+
+        except Exception as e:
+            print(f"   ⚠️ Context fetch failed: {e}")
+            self._context_cache[cache_key] = {"text": "", "sources": []}
+            return self._context_cache[cache_key]
+
+    # --- BATCH VERIFICATION ---
+    def _verify_claims_batch(self, claims, quarter_context):
+        """
+        Verify multiple claims at once using pre-fetched context.
+        No additional web search needed.
+        """
+        if not claims:
+            return []
+
+        print(f"   📦 Batch verifying {len(claims)} claims with cached context...")
+
+        claims_text = "\n".join([
+            f"{i+1}. [{c.get('type', 'unknown').upper()}] {c.get('metric', 'Unknown')}: \"{c.get('quote', '')}\""
+            for i, c in enumerate(claims)
+        ])
+
+        prompt = f"""
+Using this pre-fetched context about {self.ticker}'s earnings:
+
+CONTEXT:
+{quarter_context.get('text', 'No context available')[:8000]}
+
+CLAIMS TO VERIFY:
+{claims_text}
+
+For each claim, determine if it's supported by the context. Output JSON array:
+[
+  {{"claim_index": 1, "status": "VERIFIED_TRANSCRIPT|PLAUSIBLE|SUPPORTED|CONTRADICTED|UNVERIFIABLE", "confidence": "HIGH|MEDIUM|LOW", "reason": "brief explanation"}}
+]
+"""
+
+        try:
+            msg = self.anthropic.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=2000,
+                temperature=0,
+                system="You are a financial fact-checker. Verify claims against provided context. Output valid JSON only.",
+                messages=[{"role": "user", "content": prompt}]
+            )
+
+            content = msg.content[0].text
+            match = re.search(r'\[.*\]', content, re.DOTALL)
+            if match:
+                results = json.loads(match.group(0))
+                # Map results back to claims
+                verified = []
+                sources = quarter_context.get('sources', [])
+                source_url = sources[0] if sources else "Pre-fetched context"
+
+                for res in results:
+                    idx = res.get('claim_index', 1) - 1
+                    if 0 <= idx < len(claims):
+                        claim = claims[idx]
+                        claim_type = claim.get('type', 'quantitative')
+                        verified.append({
+                            "type": "QUANT_LLM" if claim_type == 'quantitative' else "QUAL_LLM",
+                            "status": res.get("status", "UNVERIFIABLE"),
+                            "metric": claim.get('metric', 'Unknown'),
+                            "details": res.get("reason", "Batch verified"),
+                            "confidence": res.get("confidence", "MEDIUM"),
+                            "delta": "N/A",
+                            "quote": claim.get('quote'),
+                            "source": source_url
+                        })
+                return verified
+
+        except Exception as e:
+            print(f"   ⚠️ Batch verification error: {e}")
+
+        return []
+
+    # --- LLM KNOWLEDGE FIRST (no web search) ---
+    def _verify_with_llm_knowledge(self, claim):
+        """
+        Try to verify using LLM's training knowledge first.
+        Returns result if confident, None if web search needed.
+        """
+        metric = claim.get('metric', 'Unknown')
+
+        prompt = f"""
+Based on your training knowledge about {self.ticker}, can you verify this claim?
+
+CLAIM: "{claim.get('quote')}"
+METRIC: {metric}
+VALUE: {claim.get('value', 'N/A')}
+
+If you are CONFIDENT (have specific knowledge about this), output:
+{{"status": "VERIFIED_TRANSCRIPT|PLAUSIBLE|CONTRADICTED", "confidence": "HIGH", "reason": "explanation", "needs_search": false}}
+
+If you are NOT CONFIDENT or this requires recent data, output:
+{{"needs_search": true}}
+"""
+
+        try:
+            msg = self.anthropic.messages.create(
+                model="claude-3-haiku-20240307",  # Fast, cheap model for quick check
+                max_tokens=300,
+                temperature=0,
+                messages=[{"role": "user", "content": prompt}]
+            )
+
+            content = msg.content[0].text
+            match = re.search(r'\{.*\}', content, re.DOTALL)
+            if match:
+                res = json.loads(match.group(0))
+                if not res.get('needs_search', True) and res.get('confidence') == 'HIGH':
+                    return {
+                        "type": "QUANT_LLM" if claim.get('type') == 'quantitative' else "QUAL_LLM",
+                        "status": res.get("status", "PLAUSIBLE"),
+                        "metric": metric,
+                        "details": res.get("reason", "Verified from training knowledge"),
+                        "confidence": "HIGH",
+                        "delta": "N/A",
+                        "quote": claim.get('quote'),
+                        "source": "LLM Training Knowledge"
+                    }
+        except Exception as e:
+            pass  # Fall through to return None
+
+        return None  # Needs web search
+
     # --- VERIFICATION LOGIC ---
-    def verify_claim(self, claim, fin_record, full_transcript):
+    def verify_claim(self, claim, fin_record):
         c_type = claim.get('type')
         sec_verifiable = claim.get('sec_verifiable', False)
 
@@ -201,12 +405,12 @@ TRANSCRIPT:
                 if primary_key:
                     return self._verify_primary_math(claim, fin_record, primary_key)
 
-            # PATH B: LLM Verification for non-SEC quantitative claims
-            return self._verify_quantitative_llm(claim, full_transcript)
+            # PATH B: LLM Verification with web search for non-SEC quantitative claims
+            return self._verify_quantitative_llm(claim)
 
         elif c_type == 'qualitative':
-            # PATH C: LLM Verification for qualitative claims
-            return self._verify_qualitative_llm(claim, full_transcript)
+            # PATH C: LLM Verification with web search for qualitative claims
+            return self._verify_qualitative_llm(claim)
 
         return None
 
@@ -251,16 +455,26 @@ TRANSCRIPT:
             "source": "SEC Filing"
         }
 
-    def _verify_quantitative_llm(self, claim, transcript_context):
-        """Chains to LLM to verify quantitative claims not in SEC financials."""
+    def _extract_source_url_from_response(self, response):
+        """Extract the first URL from web search results in the response."""
+        for block in response.content:
+            if block.type == "web_search_tool_result":
+                for result in block.content:
+                    if hasattr(result, 'url') and result.url:
+                        return result.url
+        return None
+
+    def _verify_quantitative_llm(self, claim):
+        """Chains to LLM with web search to verify quantitative claims not in SEC financials."""
         metric = claim.get('metric', 'Unknown metric')
-        print(f"      🔗 Chaining quantitative claim '{metric}' to LLM verification...")
+        print(f"      🔗 Chaining quantitative claim '{metric}' to LLM verification with web search...")
 
         system = """You are a Financial Fact-Checker. Your job is to verify quantitative claims
 that cannot be directly verified against SEC filings (e.g., product segment revenue,
 growth rates, installed base numbers).
 
-Analyze the claim against the transcript context and any publicly known information."""
+IMPORTANT: Use web search to find external sources that corroborate or contradict this claim.
+Search for reputable financial news sources, analyst reports, or official company announcements."""
 
         prompt = f"""
 CLAIM TO VERIFY:
@@ -268,47 +482,61 @@ CLAIM TO VERIFY:
 - Metric: {metric}
 - Claimed Value: {claim.get('value')}
 
-TRANSCRIPT CONTEXT:
-{transcript_context[:25000]}
-
 VERIFICATION TASK:
-1. Is this claim explicitly stated in the transcript?
-2. Is the number consistent with other statements in the transcript?
-3. Does this claim contradict any known facts?
+1. Search the web for external sources that mention this specific metric and value
+2. Verify if the claimed number is accurate according to external sources
+3. Provide the verification result
 
-OUTPUT JSON (no other text):
+After searching, OUTPUT JSON (no other text):
 {{
     "status": "VERIFIED_TRANSCRIPT" | "PLAUSIBLE" | "UNVERIFIABLE" | "CONTRADICTED",
     "confidence": "HIGH" | "MEDIUM" | "LOW",
-    "reason": "One sentence explanation",
-    "source": "Transcript quote or 'Management Statement' or 'Cannot verify'"
+    "reason": "One sentence explanation"
 }}
 """
 
-        try:
-            msg = self.anthropic.messages.create(
-                model="claude-3-haiku-20240307",
-                max_tokens=600,
-                temperature=0,
-                system=system,
-                messages=[{"role": "user", "content": prompt}]
-            )
-            content = msg.content[0].text
-            match = re.search(r'\{.*\}', content, re.DOTALL)
-            if match:
-                res = json.loads(match.group(0))
-                return {
-                    "type": "QUANT_LLM",
-                    "status": res.get("status", "UNKNOWN"),
-                    "metric": metric,
-                    "details": res.get("reason", "No reason provided"),
-                    "confidence": res.get("confidence", "LOW"),
-                    "delta": "N/A",
-                    "quote": claim.get('quote'),
-                    "source": res.get("source", "Unknown")
-                }
-        except Exception as e:
-            print(f"      ⚠️  LLM verification error: {e}")
+        max_retries = 2
+        for attempt in range(max_retries):
+            try:
+                # Rate limit delay to avoid hitting token limits
+                time.sleep(6)
+
+                msg = self.anthropic.messages.create(
+                    model="claude-sonnet-4-20250514",
+                    max_tokens=1500,
+                    temperature=0,
+                    system=system,
+                    tools=[{"type": "web_search_20250305", "name": "web_search"}],
+                    messages=[{"role": "user", "content": prompt}]
+                )
+
+                # Extract URL from web search results
+                source_url = self._extract_source_url_from_response(msg)
+
+                # Extract the text response for status/reason
+                text_content = ""
+                for block in msg.content:
+                    if block.type == "text":
+                        text_content += block.text
+
+                match = re.search(r'\{.*\}', text_content, re.DOTALL)
+                if match:
+                    res = json.loads(match.group(0))
+                    return {
+                        "type": "QUANT_LLM",
+                        "status": res.get("status", "UNKNOWN"),
+                        "metric": metric,
+                        "details": res.get("reason", "No reason provided"),
+                        "confidence": res.get("confidence", "LOW"),
+                        "delta": "N/A",
+                        "quote": claim.get('quote'),
+                        "source": source_url or "No external source found"
+                    }
+            except Exception as e:
+                print(f"      ⚠️  LLM verification error (attempt {attempt + 1}/{max_retries}): {e}")
+                if attempt < max_retries - 1:
+                    print(f"      🔄 Retrying...")
+                    time.sleep(10)  # Extra delay before retry
 
         return {
             "type": "QUANT_LLM",
@@ -321,16 +549,19 @@ OUTPUT JSON (no other text):
             "source": "Verification failed"
         }
 
-    def _verify_qualitative_llm(self, claim, transcript_context):
-        """Chains to LLM to verify qualitative claims with source citation."""
+    def _verify_qualitative_llm(self, claim):
+        """Chains to LLM with web search to verify qualitative claims with external source citation."""
         metric = claim.get('metric', 'Unknown')
-        print(f"      🔗 Chaining qualitative claim '{metric}' to LLM verification...")
+        print(f"      🔗 Chaining qualitative claim '{metric}' to LLM verification with web search...")
 
         system = """You are a Financial Analyst evaluating qualitative statements from earnings calls.
 Your job is to assess whether qualitative claims are:
-- Supported by context in the transcript
+- Supported by external sources (news articles, analyst reports, industry data)
 - Reasonable given publicly known information
-- Pure opinion/forward-looking statements"""
+- Pure opinion/forward-looking statements
+
+IMPORTANT: Use web search to find external sources that corroborate or contradict this claim.
+Search for reputable financial news sources, analyst reports, or official company announcements."""
 
         prompt = f"""
 QUALITATIVE CLAIM TO EVALUATE:
@@ -338,47 +569,61 @@ QUALITATIVE CLAIM TO EVALUATE:
 - Topic: {metric}
 - Key Adjective: {claim.get('adjective', 'N/A')}
 
-TRANSCRIPT CONTEXT:
-{transcript_context[:25000]}
-
 EVALUATION TASK:
-1. Is this claim supported by specific evidence in the transcript?
-2. Is this a verifiable statement or pure opinion/forward-looking?
-3. Does the context support or contradict this characterization?
+1. Search the web for external sources that discuss this topic
+2. Is this claim supported by external evidence?
+3. Is this a verifiable statement or pure opinion/forward-looking?
 
-OUTPUT JSON (no other text):
+After searching, OUTPUT JSON (no other text):
 {{
     "status": "SUPPORTED" | "OPINION" | "FORWARD_LOOKING" | "UNSUPPORTED",
     "confidence": "HIGH" | "MEDIUM" | "LOW",
-    "reason": "One sentence explanation of your assessment",
-    "supporting_evidence": "Brief quote from transcript that supports/contradicts, or 'No direct evidence'"
+    "reason": "One sentence explanation of your assessment"
 }}
 """
 
-        try:
-            msg = self.anthropic.messages.create(
-                model="claude-3-haiku-20240307",
-                max_tokens=600,
-                temperature=0,
-                system=system,
-                messages=[{"role": "user", "content": prompt}]
-            )
-            content = msg.content[0].text
-            match = re.search(r'\{.*\}', content, re.DOTALL)
-            if match:
-                res = json.loads(match.group(0))
-                return {
-                    "type": "QUAL_LLM",
-                    "status": res.get("status", "UNKNOWN"),
-                    "metric": metric,
-                    "details": res.get("reason", "No reason provided"),
-                    "confidence": res.get("confidence", "LOW"),
-                    "delta": "N/A",
-                    "quote": claim.get('quote'),
-                    "source": res.get("supporting_evidence", "No direct evidence")
-                }
-        except Exception as e:
-            print(f"      ⚠️  LLM verification error: {e}")
+        max_retries = 2
+        for attempt in range(max_retries):
+            try:
+                # Rate limit delay to avoid hitting token limits
+                time.sleep(6)
+
+                msg = self.anthropic.messages.create(
+                    model="claude-sonnet-4-20250514",
+                    max_tokens=1500,
+                    temperature=0,
+                    system=system,
+                    tools=[{"type": "web_search_20250305", "name": "web_search"}],
+                    messages=[{"role": "user", "content": prompt}]
+                )
+
+                # Extract URL from web search results
+                source_url = self._extract_source_url_from_response(msg)
+
+                # Extract the text response for status/reason
+                text_content = ""
+                for block in msg.content:
+                    if block.type == "text":
+                        text_content += block.text
+
+                match = re.search(r'\{.*\}', text_content, re.DOTALL)
+                if match:
+                    res = json.loads(match.group(0))
+                    return {
+                        "type": "QUAL_LLM",
+                        "status": res.get("status", "UNKNOWN"),
+                        "metric": metric,
+                        "details": res.get("reason", "No reason provided"),
+                        "confidence": res.get("confidence", "LOW"),
+                        "delta": "N/A",
+                        "quote": claim.get('quote'),
+                        "source": source_url or "No external source found"
+                    }
+            except Exception as e:
+                print(f"      ⚠️  LLM verification error (attempt {attempt + 1}/{max_retries}): {e}")
+                if attempt < max_retries - 1:
+                    print(f"      🔄 Retrying...")
+                    time.sleep(10)  # Extra delay before retry
 
         return {
             "type": "QUAL_LLM",
@@ -390,6 +635,36 @@ OUTPUT JSON (no other text):
             "quote": claim.get('quote'),
             "source": "Verification failed"
         }
+
+    def _update_stats_and_display(self, res, stats):
+        """Helper to update statistics and display result."""
+        vtype = res['type']
+        if vtype in stats:
+            stats[vtype]["total"] += 1
+            if vtype == "QUANT_SEC" and res['status'] == "VERIFIED":
+                stats[vtype]["verified"] += 1
+            elif vtype == "QUANT_LLM" and res['status'] in ["VERIFIED_TRANSCRIPT", "PLAUSIBLE"]:
+                stats[vtype]["verified"] += 1
+            elif vtype == "QUAL_LLM" and res['status'] in ["SUPPORTED", "OPINION", "FORWARD_LOOKING"]:
+                stats[vtype]["supported"] += 1
+
+        # Display icon based on type and status
+        if vtype == "QUANT_SEC":
+            icon = "✅" if res['status'] == "VERIFIED" else "🚨"
+        elif vtype == "QUANT_LLM":
+            icon = "🔗" if res['status'] in ["VERIFIED_TRANSCRIPT", "PLAUSIBLE"] else "❓"
+        elif res['status'] in ["OPINION", "FORWARD_LOOKING"]:
+            icon = "💭"  # Thought bubble for opinions
+        else:  # QUAL_LLM
+            icon = "💬" if res['status'] == "SUPPORTED" else "🗣️"
+
+        metric_display = str(res.get('metric', 'Unknown')).upper()
+        print(f"   {icon} [{vtype}] {metric_display}")
+        print(f"      Status: {res['status']}")
+        print(f"      Details: {res['details']}")
+        if res.get('source') and res['source'] != "No search needed":
+            source = res['source']
+            print(f"      Source: {source[:80]}..." if len(source) > 80 else f"      Source: {source}")
 
     def run(self):
         print(f"🕵️  Kip Agent: Verifying {self.ticker} Across Quarters")
@@ -419,38 +694,66 @@ OUTPUT JSON (no other text):
             claims = self.extract_and_route(t.get('content', ''), q_label)
             print(f"   📊 Extracted {len(claims)} claims")
 
-            for c in claims:
-                res = self.verify_claim(c, fin_record, t.get('content', ''))
+            # === OPTIMIZED VERIFICATION FLOW ===
 
+            # Step 1: Separate claims by verification path
+            sec_claims = []
+            opinion_claims = []
+            needs_verification = []
+
+            for c in claims:
+                # Check if opinion/forward-looking (no search needed)
+                skip_reason = self._is_opinion_or_forward_looking(c)
+                if skip_reason:
+                    opinion_claims.append((c, skip_reason))
+                elif c.get('type') == 'quantitative' and c.get('sec_verifiable'):
+                    sec_claims.append(c)
+                else:
+                    needs_verification.append(c)
+
+            # Step 2: Process SEC-verifiable claims (no web search)
+            for c in sec_claims:
+                res = self.verify_claim(c, fin_record)
                 if res:
                     res['period'] = q_label
                     full_report.append(res)
+                    self._update_stats_and_display(res, stats)
 
-                    # Update statistics
-                    vtype = res['type']
-                    if vtype in stats:
-                        stats[vtype]["total"] += 1
-                        if vtype == "QUANT_SEC" and res['status'] == "VERIFIED":
-                            stats[vtype]["verified"] += 1
-                        elif vtype == "QUANT_LLM" and res['status'] in ["VERIFIED_TRANSCRIPT", "PLAUSIBLE"]:
-                            stats[vtype]["verified"] += 1
-                        elif vtype == "QUAL_LLM" and res['status'] == "SUPPORTED":
-                            stats[vtype]["supported"] += 1
+            # Step 3: Process opinion/forward-looking claims (no web search)
+            for c, reason in opinion_claims:
+                res = {
+                    "type": "QUAL_LLM",
+                    "status": reason,
+                    "metric": c.get('metric', 'Unknown'),
+                    "details": f"Skipped web search: {reason.lower().replace('_', ' ')} statement",
+                    "confidence": "N/A",
+                    "delta": "N/A",
+                    "quote": c.get('quote'),
+                    "source": "No search needed",
+                    "period": q_label
+                }
+                full_report.append(res)
+                self._update_stats_and_display(res, stats)
 
-                    # Display icon based on type and status
-                    if vtype == "QUANT_SEC":
-                        icon = "✅" if res['status'] == "VERIFIED" else "🚨"
-                    elif vtype == "QUANT_LLM":
-                        icon = "🔗" if res['status'] in ["VERIFIED_TRANSCRIPT", "PLAUSIBLE"] else "❓"
-                    else:  # QUAL_LLM
-                        icon = "💬" if res['status'] == "SUPPORTED" else "🗣️"
+            # Step 4: For remaining claims, try LLM knowledge first
+            still_needs_search = []
+            for c in needs_verification:
+                res = self._verify_with_llm_knowledge(c)
+                if res:
+                    res['period'] = q_label
+                    full_report.append(res)
+                    self._update_stats_and_display(res, stats)
+                else:
+                    still_needs_search.append(c)
 
-                    metric_display = str(res.get('metric', 'Unknown')).upper()
-                    print(f"   {icon} [{vtype}] {metric_display}")
-                    print(f"      Status: {res['status']}")
-                    print(f"      Details: {res['details']}")
-                    if res.get('source'):
-                        print(f"      Source: {res['source'][:80]}...")
+            # Step 5: Batch verify remaining claims with ONE pre-fetched search
+            if still_needs_search:
+                quarter_context = self._prefetch_quarter_context(t['quarter'], t['year'])
+                batch_results = self._verify_claims_batch(still_needs_search, quarter_context)
+                for res in batch_results:
+                    res['period'] = q_label
+                    full_report.append(res)
+                    self._update_stats_and_display(res, stats)
 
         # Print summary
         print(f"\n" + "="*60)
