@@ -123,7 +123,7 @@ STRICT CLASSIFICATION RULES:
    - "adjective": For qualitative claims, the key descriptor (e.g., "all-time high", "record", "strong")
 
 IMPORTANT: Look for claims about:
-- Product segments (iPhone, Mac, iPad, Services, Wearables)
+- Product segments (Features, Services, Devices)
 - Geographic performance
 - Installed base / active users
 - Market position statements
@@ -148,18 +148,149 @@ TRANSCRIPT:
             match = re.search(r'\{.*\}', content, re.DOTALL)
             if match:
                 claims = json.loads(match.group(0)).get("claims", [])
-                # Post-process: enforce strict routing rules
-                return self._enforce_routing_rules(claims)
+                # Post-process: enforce strict routing rules and validate quotes
+                return self._enforce_routing_rules(claims, text)
             return []
         except Exception as e:
             print(f"   ⚠️  Router error: {e}")
             return []
 
-    def _enforce_routing_rules(self, claims):
+    def _validate_quote_exists(self, quote: str, transcript: str) -> bool:
+        """Check if the quote actually exists in the transcript (with fuzzy matching)."""
+        if not quote or not transcript:
+            return False
+
+        # Normalize both for comparison
+        def normalize(text):
+            # Remove extra whitespace, lowercase, strip punctuation variations
+            import re
+            text = text.lower().strip()
+            text = re.sub(r'\s+', ' ', text)
+            # Remove common punctuation that might differ
+            text = re.sub(r'["\'\u201c\u201d\u2018\u2019]', '', text)
+            return text
+
+        norm_quote = normalize(quote)
+        norm_transcript = normalize(transcript)
+
+        # Check if quote is substring of transcript
+        if norm_quote in norm_transcript:
+            return True
+
+        # Fuzzy match: check if most words from quote appear in sequence
+        quote_words = norm_quote.split()
+        if len(quote_words) < 3:
+            return norm_quote in norm_transcript
+
+        # Check if at least 80% of consecutive words appear in transcript
+        for i in range(len(quote_words) - 2):
+            phrase = ' '.join(quote_words[i:i+3])
+            if phrase in norm_transcript:
+                return True
+
+        return False
+
+    def _find_actual_quote(self, claim: Dict, transcript: str) -> Dict | None:
+        """
+        When a quote fails validation, ask the LLM to find the ACTUAL verbatim quote
+        from the transcript that supports this claim. Returns both the quote and
+        the actual value mentioned in the transcript.
+        """
+        metric = claim.get('metric', 'the metric')
+        original_quote = claim.get('quote', '')
+
+        prompt = f"""Find the EXACT verbatim quote from this transcript that discusses {metric}.
+
+The claim is about: {metric}
+The original (incorrect) quote was: "{original_quote}"
+
+IMPORTANT RULES:
+1. Return ONLY text that appears EXACTLY in the transcript - copy/paste it character for character
+2. The quote should be 1-2 complete sentences maximum
+3. If you cannot find a relevant quote about {metric}, return exactly: NO_QUOTE_FOUND
+4. Do NOT paraphrase, summarize, or combine sentences
+
+Return your answer in this exact JSON format:
+{{"quote": "the exact verbatim quote", "value": 12345678900}}
+
+Where "value" is the numeric value mentioned in the quote (convert to raw number, e.g., "$25 billion" -> 25000000000).
+If the quote doesn't contain a specific numeric value for {metric}, set value to null.
+If no relevant quote exists, return: {{"quote": "NO_QUOTE_FOUND", "value": null}}
+
+TRANSCRIPT:
+{transcript[:20000]}
+
+JSON RESPONSE:"""
+
+        try:
+            msg = self.anthropic.messages.create(
+                model="claude-sonnet-4-20250514",  # Use Sonnet for better accuracy
+                max_tokens=400,
+                temperature=0,
+                messages=[{"role": "user", "content": prompt}]
+            )
+            result = msg.content[0].text.strip()
+
+            # Parse JSON response
+            match = re.search(r'\{.*\}', result, re.DOTALL)
+            if not match:
+                return None
+
+            data = json.loads(match.group(0))
+            quote = data.get('quote', '').strip('"\'')
+
+            # Check if the model couldn't find a quote
+            if not quote or "NO_QUOTE_FOUND" in quote.upper():
+                return None
+
+            # Validate the new quote actually exists
+            if self._validate_quote_exists(quote, transcript):
+                return {
+                    "quote": quote,
+                    "value": data.get('value')
+                }
+
+            return None
+        except Exception as e:
+            print(f"   ⚠️  Quote re-extraction failed: {e}")
+            return None
+
+    def _enforce_routing_rules(self, claims, transcript_text: str = None):
         """Post-process claims to enforce strict routing rules."""
         processed = []
         for claim in claims:
             quote = claim.get('quote', '')
+
+            # CRITICAL: Validate that the quote actually exists in the transcript
+            if transcript_text and quote:
+                if not self._validate_quote_exists(quote, transcript_text):
+                    print(f"   ⚠️  Fabricated quote detected: '{quote[:50]}...'")
+                    print(f"   🔍 Searching for actual quote in transcript...")
+
+                    # Try to find the actual quote and value
+                    result = self._find_actual_quote(claim, transcript_text)
+
+                    if result:
+                        actual_quote = result['quote']
+                        actual_value = result.get('value')
+
+                        print(f"   ✅ Found actual quote: '{actual_quote[:50]}...'")
+                        claim['quote'] = actual_quote
+                        quote = actual_quote  # Update for downstream processing
+
+                        # Also update the value if we found one in the actual quote
+                        if actual_value is not None:
+                            old_value = claim.get('value')
+                            if old_value != actual_value:
+                                print(f"   🔄 Corrected value: {old_value} → {actual_value}")
+                            claim['value'] = actual_value
+                        elif claim.get('value') is not None:
+                            # Quote found but no value in it - the original value was fabricated
+                            print(f"   ⚠️  Quote has no numeric value for metric - skipping claim")
+                            continue
+                    else:
+                        print(f"   ❌ No valid quote found - skipping claim")
+                        continue  # Skip this claim - no valid quote exists
 
             # Rule 1: If quote contains specific numbers (digits), it's quantitative
             has_digits = bool(re.search(r'\d', quote))
