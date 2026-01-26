@@ -1,26 +1,303 @@
 [
   {
+    "type": "QUANT_SEC",
     "status": "VERIFIED",
     "metric": "revenue",
-    "claimed": 102500000000.0,
-    "actual": 102466000000.0,
-    "diff_pct": 0.03,
-    "quote": "$102.5 billion in revenue, up 8% from a year ago and a September quarter record."
+    "details": "Claimed 102,500,000,000 vs SEC 102,466,000,000",
+    "delta": "+0.03%",
+    "quote": "Today, Apple is proud to report $102.5 billion in revenue, up 8% from a year ago and a September quarter record.",
+    "source": "SEC Filing",
+    "period": "Q4 2025"
   },
   {
+    "type": "QUANT_SEC",
     "status": "VERIFIED",
     "metric": "eps",
-    "claimed": 1.85,
-    "actual": 1.85,
-    "diff_pct": 0.0,
-    "quote": "EPS came in at $1.85 setting a September quarter record."
+    "details": "Claimed 2 vs SEC 2",
+    "delta": "+0.00%",
+    "quote": "EPS came in at $1.85 setting a September quarter record.",
+    "source": "SEC Filing",
+    "period": "Q4 2025"
   },
   {
-    "status": "MISLEADING",
-    "metric": "operating_income",
-    "claimed": 27500000000.0,
-    "actual": 32427000000.0,
-    "diff_pct": -15.19,
-    "quote": "Net income was $27.5 billion and diluted earnings per share was $1.85, up 13% year-over-year on an adjusted basis, excluding the onetime charge we recognized during the fourth quarter of 2024."
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "iPhone revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other statements.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "iPhone set a revenue record for the September quarter at $49 billion, up 6% from a year ago, with growth in the vast majority of markets we track despite supply constraints we faced on several iPhone 16 and iPhone 17 models given strong demand.",
+    "source": "Transcript quote",
+    "period": "Q4 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "services revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other statements.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "Services revenue was $28.8 billion, up 15% year-over-year and an all-time record.",
+    "source": "Transcript quote",
+    "period": "Q4 2025"
+  },
+  {
+    "type": "QUAL_LLM",
+    "status": "SUPPORTED",
+    "metric": "iPhone installed base",
+    "details": "The transcript directly states that the iPhone active installed base grew to an all-time high, and that Apple set a September quarter record for iPhone upgraders.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "The iPhone active installed base grew to an all-time high, and we set a September quarter record for upgraders.",
+    "source": "Kevan Parekh stated: \"The iPhone active installed base grew to an all-time high, and we set a September quarter record for upgraders.\"",
+    "period": "Q4 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "mac revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other statements.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "Mac revenue was $8.7 billion, up 13% year-over-year, driven by MacBook Air.",
+    "source": "Transcript quote",
+    "period": "Q4 2025"
+  },
+  {
+    "type": "QUAL_LLM",
+    "status": "SUPPORTED",
+    "metric": "mac installed base",
+    "details": "The transcript directly states that the Mac installed base reached another all-time high, with nearly half of customers who purchased a Mac being new to the product.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "The Mac installed base reached another all-time high with nearly half of customers who purchased a Mac being new to the product.",
+    "source": "The transcript states: \"The Mac installed base reached another all-time high with nearly half of customers who purchased a Mac being new to the product.\"",
+    "period": "Q4 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "wearables, home and accessories revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other statements.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "Wearables, Home and Accessories revenue was $9 billion, flat year-over-year.",
+    "source": "Transcript quote",
+    "period": "Q4 2025"
+  },
+  {
+    "type": "QUAL_LLM",
+    "status": "SUPPORTED",
+    "metric": "apple watch installed base",
+    "details": "The transcript directly states that the Apple Watch installed base reached new all-time highs.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "The Apple Watch installed base reached new all-time highs.",
+    "source": "Kevan Parekh stated: 'Both the Apple Watch and AirPods installed bases reached new all-time highs.'",
+    "period": "Q4 2025"
+  },
+  {
+    "type": "QUANT_SEC",
+    "status": "VERIFIED",
+    "metric": "net income",
+    "details": "Claimed 27,500,000,000 vs SEC 27,466,000,000",
+    "delta": "+0.12%",
+    "quote": "Net income was $27.5 billion and diluted earnings per share was $1.85, up 13% year-over-year on an adjusted basis, excluding the onetime charge we recognized during the fourth quarter of 2024.",
+    "source": "SEC Filing",
+    "period": "Q4 2025"
+  },
+  {
+    "type": "QUANT_SEC",
+    "status": "VERIFIED",
+    "metric": "revenue",
+    "details": "Claimed 94,000,000,000 vs SEC 94,036,000,000",
+    "delta": "-0.04%",
+    "quote": "Today, we are proud to report a June quarter revenue record of $94 billion, up 10% from a year ago, which was better than we expected.",
+    "source": "SEC Filing",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUANT_SEC",
+    "status": "VERIFIED",
+    "metric": "eps",
+    "details": "Claimed 2 vs SEC 2",
+    "delta": "+0.00%",
+    "quote": "EPS set a June quarter record of $1.57, up 12% year-over-year.",
+    "source": "SEC Filing",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "iPhone revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other statements.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "iPhone revenue was $44.6 billion, up 13% from a year ago, and we set a June quarter record for upgraders.",
+    "source": "Transcript quote: 'iPhone revenue was $44.6 billion, up 13% from a year ago, and we set a June quarter record for upgraders.'",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "Mac revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other revenue figures provided.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "Mac revenue was $8 billion, up 15% year-over-year, largely driven by the strength of the M4 MacBook Air.",
+    "source": "Transcript quote: 'Mac revenue was $8 billion, up 15% year-over-year, largely driven by the strength of the M4 MacBook Air.'",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "Services revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other statements.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "Services revenue was $27.4 billion, up 13% year-over-year and an all-time record.",
+    "source": "Transcript quote: 'Services revenue was $27.4 billion, up 13% year-over-year and an all-time record.'",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUAL_LLM",
+    "status": "UNVERIFIABLE",
+    "metric": "iPhone installed base",
+    "details": "LLM verification failed",
+    "confidence": "LOW",
+    "delta": "N/A",
+    "quote": "The iPhone active installed base grew to an all-time high in total and in every geographic segment, and we reached a June quarter record for upgraders.",
+    "source": "Verification failed",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUAL_LLM",
+    "status": "UNVERIFIABLE",
+    "metric": "Mac installed base",
+    "details": "LLM verification failed",
+    "confidence": "LOW",
+    "delta": "N/A",
+    "quote": "The Mac installed base reached an all-time high, and we hit a June quarter record for upgraders.",
+    "source": "Verification failed",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUAL_LLM",
+    "status": "SUPPORTED",
+    "metric": "Apple Watch installed base",
+    "details": "The claim is supported by specific evidence in the transcript, which states that the Apple Watch installed base reached a new all-time high and over half of customers purchasing an Apple Watch during the quarter were new to the product.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "The Apple Watch installed base reached a new all-time high with over half of customers purchasing an Apple Watch during the quarter being new to the product.",
+    "source": "The transcript states: \"The Apple Watch installed base reached a new all-time high with over half of customers purchasing an Apple Watch during the quarter being new to the product.\"",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "Apple TV+ nominations",
+    "details": "The claim is explicitly stated in the transcript.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "Apple TV+ scored 81 nominations, a record for the platform across nearly every eligible category for this year's Emmy Awards.",
+    "source": "Transcript quote: 'Apple TV+ scored 81 nominations, a record for the platform across nearly every eligible category for this year's Emmy Awards.'",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "Apple TV+ awards",
+    "details": "The claim is explicitly stated in the transcript.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "To date, Apple TV+ has earned more than 2,700 award nominations and 585 wins on the strength of the highest-rated original content of any streaming network.",
+    "source": "Transcript quote: 'To date, Apple TV+ has earned more than 2,700 award nominations and 585 wins on the strength of the highest-rated original content of any streaming network.'",
+    "period": "Q3 2025"
+  },
+  {
+    "type": "QUANT_SEC",
+    "status": "VERIFIED",
+    "metric": "revenue",
+    "details": "Claimed 124,300,000,000 vs SEC 124,300,000,000",
+    "delta": "+0.00%",
+    "quote": "Today, Apple is reporting revenue of $124.3 billion for the December quarter, up 4% from a year ago and an all-time record.",
+    "source": "SEC Filing",
+    "period": "Q1 2025"
+  },
+  {
+    "type": "QUANT_SEC",
+    "status": "VERIFIED",
+    "metric": "eps",
+    "details": "Claimed 2 vs SEC 2",
+    "delta": "-0.41%",
+    "quote": "EPS also set an all-time record of $2.40, 10% higher year over year.",
+    "source": "SEC Filing",
+    "period": "Q1 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "active devices",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other statements.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "I'm also pleased to announce that we reached a new record for our install base with over 2.35 billion active devices.",
+    "source": "Transcript quote",
+    "period": "Q1 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "services revenue",
+    "details": "The claim is explicitly stated in the transcript, and the number is consistent with other statements about services revenue.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "In services, we achieved an all-time revenue record. And in the past year, we've seen nearly $100 billion in revenue from our services business.",
+    "source": "Transcript quote: 'In the past year, we've seen nearly $100 billion in revenue from our services business.'",
+    "period": "Q1 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "iphone revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other financial details provided.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "iPhone revenue came in at $69.1 billion, reaching all-time iPhone revenue records in dozens of markets and regions.",
+    "source": "Transcript",
+    "period": "Q1 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "mac revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other statements.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "Mac revenue was $9 billion for the December quarter, 16% higher year over year, driven by significant excitement around the world for our latest Mac lineup.",
+    "source": "Transcript quote",
+    "period": "Q1 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "ipad revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other financial details provided.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "iPad revenue was $8.1 billion, up 15% from a year ago, driven by strong interest for our latest products.",
+    "source": "Transcript",
+    "period": "Q1 2025"
+  },
+  {
+    "type": "QUANT_LLM",
+    "status": "VERIFIED_TRANSCRIPT",
+    "metric": "wearables, home, and accessories revenue",
+    "details": "The claim is explicitly stated in the transcript and is consistent with other revenue numbers provided.",
+    "confidence": "HIGH",
+    "delta": "N/A",
+    "quote": "Wearables, home, and accessories revenue came in at $11.7 billion.",
+    "source": "Transcript quote",
+    "period": "Q1 2025"
   }
 ]
